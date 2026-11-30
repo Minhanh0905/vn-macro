@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theo dõi vĩ mô: FED và Việt Nam</title>
+<style>
+:root{--bg:#f3f5f7;--panel:#fff;--ink:#17212b;--mute:#6a7783;--line:#dde3e8;--up:#1c6e8c;--down:#b5473a;--flat:#8a95a0;--accent:#0f4c5c;--chip:#e6eef2}
+@media (prefers-color-scheme:dark){:root{--bg:#12181d;--panel:#1a2229;--ink:#e6ecf0;--mute:#93a1ac;--line:#2b3640;--up:#5bb4d1;--down:#e08a7d;--flat:#7d8a95;--accent:#7cc4d8;--chip:#243039}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:28px 20px 8px;max-width:1280px;margin:0 auto}
+h1{margin:0;font-size:26px;letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--mute)}
+nav{max-width:1280px;margin:16px auto 0;padding:0 20px;display:flex;gap:8px}
+nav button{font:inherit;padding:8px 16px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:1280px;margin:12px auto 40px;padding:0 20px}
+.note{background:var(--chip);border-radius:6px;padding:10px 14px;margin:0 0 14px;color:var(--mute);font-size:13.5px}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:900px}
+th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:14px}
+th{font-weight:600;color:var(--mute);font-size:13px;white-space:nowrap}
+tr.grp td{background:var(--chip);font-weight:600;color:var(--accent)}
+td small{display:block;color:var(--mute);font-size:12.5px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--flat)}
+.empty{color:var(--mute)}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--chip);color:var(--mute);font-size:12px;white-space:nowrap}
+.tag.ok{color:var(--up)}.tag.err{color:var(--down)}
+svg.sp{width:110px;height:28px;display:block}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Theo dõi vĩ mô cá nhân</h1>
+  <p>Cập nhật bảng FED thủ công từ dữ liệu bạn cung cấp. Bảng Việt Nam tự tải từ World Bank khi mở trang.</p>
+</header>
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-tab="fed">FED (Mỹ)</button>
+  <button role="tab" aria-selected="false" data-tab="vn">Việt Nam</button>
+</nav>
+<main>
+  <section id="fed">
+    <p class="note">Số liệu lấy từ bảng bạn dán (kỳ công bố tháng 10 đến 11/2026). Sau này thay bằng file data/fed.json do GitHub Actions tạo ra. Dòng #18 trở đi chưa có trong bảng gốc nên chưa đưa vào.</p>
+    <div class="wrap"><table id="fedT"></table></div>
+  </section>
+  <section id="vn" class="hide">
+    <p class="note" id="liveNote">Đang đọc data/vn.json...</p>
+    <div class="wrap"><table id="liveT"></table></div>
+    <p class="note" style="margin-top:14px">Lịch sử dài hạn theo năm (World Bank), chỉ để tham khảo nền kinh tế.</p>
+    <p class="note" id="vnNote">Đang tải dữ liệu từ World Bank...</p>
+    <div class="wrap"><table id="vnT"></table></div>
+    <p class="note" style="margin-top:14px">Các chỉ tiêu tháng/ngày của GSO và SBV (CPI tháng, tỷ giá trung tâm, lãi suất liên ngân hàng...) chưa có API nên để trống, sẽ điền bằng script scrape.</p>
+    <div class="wrap"><table id="vnPlan"></table></div>
+  </section>
+</main>
+
+<script>
+// ===== Dữ liệu FED (từ bảng người dùng cung cấp) =====
+const FED=[
+["Nhóm 1 · Ưu tiên cao",[
+ ["Core PCE YoY","PCE lõi · Tháng","29/10/2026 (T9)","–","3,1%","MoM +0,3%","3,0%","+0,1","25/11/2026 20:30","+0,3% MoM"],
+ ["PCE YoY","PCE toàn phần · Tháng","29/10/2026 (T9)","–","3,6%","MoM +0,5%","3,4%","+0,2","25/11/2026 20:30","3,8%"],
+ ["Unemployment Rate","Thất nghiệp · Tháng","06/11/2026 (T10)","–","4,1%","","4,2%","-0,1","04/12/2026 20:30","–"],
+ ["Non-Farm Payrolls","Việc làm phi nông nghiệp · Tháng","06/11/2026 (T10)","–","+165K","","+60K","+105K","04/12/2026 20:30","–"],
+ ["CPI YoY","CPI toàn phần · Tháng","10/11/2026 (T10)","–","chưa có YoY","MoM +0,4%","3,7%","","10/12/2026 20:30","3,9%"],
+ ["Core CPI YoY","CPI lõi · Tháng","10/11/2026 (T10)","–","chưa có YoY","MoM +0,3%","2,6%","","10/12/2026 20:30","2,9%"],
+ ["Average Hourly Earnings YoY","Lương theo giờ · Tháng","06/11/2026 (T10)","–","3,1%","MoM +0,4%","3,2%","0,0","04/12/2026 20:30","–"],
+ ["PPI YoY","Giá sản xuất · Tháng","13/11/2026 (T10)","–","6,5%","MoM +0,3%","6,3%","+0,2","15/12/2026 20:30","–"]]],
+["Nhóm 2 · Quan trọng",[
+ ["Initial Jobless Claims","Trợ cấp lần đầu · Tuần","19/11/2026 (tuần 14/11)","198K","203K","","202K","+1K","25/11/2026 20:30","201K"],
+ ["Continuing Claims","Tiếp tục nhận trợ cấp · Tuần","19/11/2026 (tuần 07/11)","–","1.763K","","1.693K","+70K","25/11/2026 20:30","–"],
+ ["UMich 1Y Inflation Exp.","Kỳ vọng lạm phát 1 năm · Tháng","20/11/2026 (T10)","–","4,7%","","4,6%","+0,1","18/12/2026 22:00","–"],
+ ["ISM Services PMI","PMI dịch vụ · Tháng","chờ số liệu","–","chưa có số","","–","","03/12/2026 22:00","–"],
+ ["ISM Manufacturing PMI","PMI sản xuất · Tháng","chờ số liệu","–","chưa có số","","–","","01/12/2026 22:00","–"]]],
+["Nhóm 3 · Theo dõi",[
+ ["Fed Funds Rate","Lãi suất thực tế (TB tháng) · Tháng","Tháng 10/2026","–","3,88%","","3,75%","+0,13","–","–"],
+ ["Real GDP Growth","GDP quý, quy năm · Quý","29/10/2026 (Q3, lần 1)","3,3%","3,4%","","2,2%","+1,2","25/11/2026 20:30 (lần 2)","3,5%"]]],
+["Nhóm 4 · Bổ trợ",[
+ ["Retail Sales MoM","Bán lẻ · Tháng","17/11/2026 (T10)","+0,1%","+0,2%","YoY 6,8%","+0,8%","-0,6","16/12/2026 20:30","–"],
+ ["US 10Y Treasury Yield","Lợi suất 10 năm · Ngày","23/11/2026","–","4,92%","","4,92%","0,00","Hằng ngày","–"]]]
+];
+
+const arrow=t=>{if(!t)return'<span class="empty">–</span>';
+ const z=/^[-+]?0([,.]0+)?$/.test(t);
+ if(z)return'<span class="flat">■ '+t+'</span>';
+ return t.startsWith('-')?'<span class="down">▼ '+t+'</span>':'<span class="up">▲ '+t+'</span>';};
+
+function renderFed(){
+ let h='<tr><th>Chỉ tiêu</th><th>Công bố gần nhất</th><th>Kỳ vọng</th><th>Mới nhất</th><th>Kỳ trước</th><th>Xu hướng</th><th>Công bố tới (giờ VN)</th><th>Kỳ vọng kỳ tới</th></tr>';
+ let n=0;
+ FED.forEach(([g,rows])=>{
+  h+='<tr class="grp"><td colspan="8">'+g+'</td></tr>';
+  rows.forEach(r=>{n++;
+   h+='<tr><td>'+n+'. '+r[0]+'<small>'+r[1]+'</small></td><td>'+r[2]+'</td><td class="num">'+r[3]+'</td>'+
+   '<td class="num"><b>'+r[4]+'</b>'+(r[5]?'<small>'+r[5]+'</small>':'')+'</td><td class="num">'+r[6]+'</td>'+
+   '<td class="num">'+arrow(r[7])+'</td><td>'+r[8]+'</td><td class="num">'+r[9]+'</td></tr>';});
+ });
+ document.getElementById('fedT').innerHTML=h;
+}
+
+// ===== Việt Nam: World Bank (CORS mở, không cần key, dữ liệu năm) =====
+const WB=[
+ ["NY.GDP.MKTP.KD.ZG","Tăng trưởng GDP","% YoY",2],
+ ["FP.CPI.TOTL.ZG","Lạm phát CPI (bình quân năm)","% YoY",2],
+ ["FM.LBL.BMNY.ZG","Tăng trưởng cung tiền rộng","% YoY",2],
+ ["PA.NUS.FCRF","Tỷ giá chính thức VND/USD (bình quân năm)","VND",0],
+ ["FI.RES.TOTL.CD","Dự trữ quốc tế (gồm vàng)","tỷ USD",1,1e-9],
+ ["NE.EXP.GNFS.ZS","Xuất khẩu hàng hóa và dịch vụ","% GDP",1]
+];
+const f=(v,d)=>v.toLocaleString('vi-VN',{minimumFractionDigits:d,maximumFractionDigits:d});
+
+function spark(vals){
+ if(vals.length<2)return'';
+ const w=110,h=28,mn=Math.min(...vals),mx=Math.max(...vals),r=mx-mn||1;
+ const p=vals.map((v,i)=>(i/(vals.length-1)*w).toFixed(1)+','+(h-2-(v-mn)/r*(h-4)).toFixed(1)).join(' ');
+ return'<svg class="sp" viewBox="0 0 '+w+' '+h+'" aria-hidden="true"><polyline points="'+p+'" fill="none" stroke="var(--accent)" stroke-width="1.6"/></svg>';
+}
+
+async function loadOne([code,name,unit,d,k]){
+ const url='https://api.worldbank.org/v2/country/VNM/indicator/'+code+'?format=json&per_page=30&mrnev=12';
+ const r=await fetch(url);
+ if(!r.ok)throw new Error('HTTP '+r.status);
+ const j=await r.json();
+ const rows=(j[1]||[]).filter(x=>x.value!==null).sort((a,b)=>a.date-b.date);
+ if(!rows.length)throw new Error('không có dữ liệu');
+ return{name,unit,d,k:k||1,rows};
+}
+
+async function renderVn(){
+ const t=document.getElementById('vnT'),note=document.getElementById('vnNote');
+ let h='<tr><th>Chỉ tiêu</th><th>Năm gần nhất</th><th>Mới nhất</th><th>Năm trước</th><th>Xu hướng</th><th>Lịch sử (tối đa 12 năm)</th><th>Trạng thái</th></tr>';
+ const res=await Promise.allSettled(WB.map(loadOne));
+ let ok=0;
+ res.forEach((x,i)=>{
+  const m=WB[i];
+  if(x.status==='fulfilled'){ok++;
+   const {name,unit,d,k,rows}=x.value,L=rows[rows.length-1],P=rows[rows.length-2];
+   const v=L.value*k,pv=P?P.value*k:null,diff=pv===null?null:v-pv;
+   h+='<tr><td>'+name+'<small>'+unit+' · Năm · World Bank</small></td><td>'+L.date+'</td><td class="num"><b>'+f(v,d)+'</b></td>'+
+   '<td class="num">'+(pv===null?'–':f(pv,d))+'</td><td class="num">'+(diff===null?'–':arrow((diff>0?'+':'')+f(diff,d)))+'</td>'+
+   '<td>'+spark(rows.map(z=>z.value*k))+'</td><td><span class="tag ok">Đã tải</span></td></tr>';
+  }else{
+   h+='<tr><td>'+m[1]+'<small>'+m[2]+' · Năm · World Bank</small></td><td colspan="5" class="empty">Không tải được: '+x.reason.message+'</td><td><span class="tag err">Lỗi</span></td></tr>';
+  }
+ });
+ t.innerHTML=h;
+ note.textContent=ok?'Đã tải '+ok+'/'+WB.length+' chỉ tiêu từ World Bank. Dữ liệu theo năm nên chỉ dùng để xem nền kinh tế dài hạn, năm mới nhất có thể là năm trước.':'Không tải được World Bank. Nếu mở file trực tiếp từ ổ đĩa, hãy thử chạy qua máy chủ cục bộ hoặc kiểm tra kết nối mạng.';
+}
+
+// ===== Kế hoạch dữ liệu ngày/tháng (chưa có API) =====
+const PLAN=[
+ ["Tỷ giá trung tâm USD/VND","Ngày","SBV","Scrape"],
+ ["Lãi suất liên ngân hàng qua đêm","Ngày","SBV","Scrape"],
+ ["Lợi suất TPCP 10 năm","Ngày","HNX","Scrape"],
+ ["CPI YoY / MoM","Tháng","GSO","Scrape/Excel"],
+ ["Xuất nhập khẩu, cán cân thương mại","Tháng","GSO, Hải quan","Scrape/Excel"],
+ ["IIP, bán lẻ, FDI","Tháng","GSO","Scrape/Excel"],
+ ["GDP quý YoY","Quý","GSO","Scrape/Excel"],
+ ["Tăng trưởng tín dụng","Tháng","SBV","Scrape/tin tức"],
+ ["Khối ngoại mua/bán ròng","Ngày","HOSE/HNX","Từ AmiBroker"]
+];
+function renderPlan(){
+ let h='<tr><th>Chỉ tiêu chưa có API</th><th>Tần suất</th><th>Nguồn</th><th>Cách lấy</th><th>Mới nhất</th></tr>';
+ PLAN.forEach(r=>{h+='<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td class="empty">Chưa có dữ liệu</td></tr>';});
+ document.getElementById('vnPlan').innerHTML=h;
+}
+
+
+// ===== Dữ liệu cập nhật hằng ngày từ data/vn.json =====
+async function renderLive(){
+ const t=document.getElementById('liveT'),n=document.getElementById('liveNote');
+ try{
+  const j=await (await fetch('data/vn.json?'+Date.now())).json();
+  if(!j.items.length){n.textContent='data/vn.json chưa có dữ liệu. Hãy chạy workflow lần đầu.';return;}
+  let h='<tr><th>Chỉ tiêu</th><th>Kỳ gần nhất</th><th>Mới nhất</th><th>Kỳ trước</th><th>Xu hướng</th><th>Lịch sử</th><th>Trạng thái</th></tr>',ok=0;
+  j.items.forEach(it=>{
+   const head='<td>'+it.name+'<small>'+it.unit+' · '+it.freq+' · '+it.source+'</small></td>';
+   if(it.status!=='ok'){
+    h+='<tr>'+head+'<td colspan="5" class="empty">'+(it.status==='todo'?'Chưa có scraper':it.error)+'</td><td><span class="tag '+(it.status==='error'?'err':'')+'">'+(it.status==='todo'?'Chưa làm':'Lỗi')+'</span></td></tr>';return;}
+   ok++;const d=it.decimals,L=it.latest,P=it.prev,df=P?L.v-P.v:null;
+   h+='<tr>'+head+'<td>'+L.d+'</td><td class="num"><b>'+f(L.v,d)+'</b></td><td class="num">'+(P?f(P.v,d):'–')+'</td><td class="num">'+(df===null?'–':arrow((df>0?'+':'')+f(df,d)))+'</td><td>'+spark(it.history.map(x=>x.v))+'</td><td><span class="tag ok">Đã tải</span></td></tr>';
+  });
+  t.innerHTML=h;n.textContent=ok+'/'+j.items.length+' chỉ tiêu có dữ liệu. Cập nhật lần cuối: '+(j.updated||'chưa có');
+ }catch(e){n.textContent='Không đọc được data/vn.json ('+e.message+'). Cần mở qua máy chủ, không mở trực tiếp file.';}
+}
+
+// ===== Tab =====
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
+ ['fed','vn'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.tab));
+}));
+
+renderFed();renderPlan();renderVn();renderLive();
+</script>
+</body>
+</html>
