@@ -6,7 +6,7 @@ import json, datetime, urllib.request, pathlib, traceback
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "data" / "vn.json"
 
-def http_json(url, timeout=30):
+def http_json(url, timeout=120):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
